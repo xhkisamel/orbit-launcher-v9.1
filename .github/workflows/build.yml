@@ -6,6 +6,17 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
+      - name: Find project (unzip if needed)
+        run: |
+          find_root() { find . -name settings.gradle.kts -printf '%h\n' | awk '{print length, $0}' | sort -n | head -1 | cut -d' ' -f2-; }
+          DIR=$(find_root)
+          if [ -z "$DIR" ]; then
+            ZIP=$(find . -name '*.zip' | sort -V | tail -1)
+            if [ -n "$ZIP" ]; then unzip -q "$ZIP" -d unzipped; DIR=$(find_root); fi
+          fi
+          if [ -z "$DIR" ]; then echo "settings.gradle.kts not found"; git ls-files; exit 1; fi
+          echo "Project folder: $DIR"
+          echo "PROJECT_DIR=$DIR" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -14,8 +25,9 @@ jobs:
         with:
           gradle-version: '8.9'
       - run: gradle assembleDebug --stacktrace
+        working-directory: ${{ env.PROJECT_DIR }}
       - uses: actions/upload-artifact@v6
         with:
           name: OrbitLauncher-v9.1
-          path: app/build/outputs/apk/debug/*.apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
